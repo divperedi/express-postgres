@@ -1,18 +1,29 @@
 import express from "express";
 import pg from "pg";
 import dotenv from "dotenv";
+import { z } from "zod";
 
 dotenv.config();
 
 const app = express();
 app.use(express.json());
 const { Pool } = pg;
+
 const pool = new Pool({
     user: process.env.DB_USER,
     host: process.env.DB_HOST,
     database: process.env.DB_DATABASE,
     password: process.env.DB_PASSWORD,
     port: process.env.DB_PORT,
+});
+
+const playerSchema = z.object({
+    id: z.number(),
+    name: z
+        .string()
+        .min(3, { message: "Name is too short!" })
+        .max(30, { message: "Name is too long!" }),
+    join_date: z.string(),
 });
 
 app.get("/players-scores", async (req, res) => {
@@ -129,7 +140,11 @@ app.get("/favorite-games", async (req, res) => {
 });
 
 app.post("/players", async (req, res) => {
-    const { id, name, join_date } = req.body;
+    const validatedPlayer = playerSchema.safeParse(req.body);
+    if (!validatedPlayer.success) {
+        return res.status(400).json({ errors: validatedPlayer.error });
+    }
+    const { id, name, join_date } = validatedPlayer.data;
     try {
         const result = await pool.query(
             "INSERT INTO players (id, name, join_date) VALUES ($1, $2, $3) RETURNING *",
@@ -141,6 +156,6 @@ app.post("/players", async (req, res) => {
     }
 });
 
-app.listen(3000, (req, res) => {
+app.listen(3000, () => {
     console.log("Server is running on port 3000");
 });
